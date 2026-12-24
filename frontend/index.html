@@ -14,7 +14,7 @@ header{position:sticky;top:0;z-index:20;background:color-mix(in srgb,var(--card)
 .hd{display:flex;align-items:center;gap:14px;padding:10px 20px;max-width:1200px;margin:auto}
 .logos{display:flex;align-items:center;gap:10px}.logos i{width:1px;height:34px;background:var(--line)}
 .lg{display:flex;align-items:center;gap:8px;font-size:11px;line-height:1.2;font-weight:600}
-.lg svg,.lg b{width:42px;height:42px;flex:none}.lg b{border-radius:50%;display:grid;place-items:center;background:var(--pri2);color:var(--pri);font-size:12px}
+.lg svg,.lg img,.lg b{width:42px;height:42px;flex:none}.lg img{object-fit:contain;border-radius:6px;background:#fff}.lg b{border-radius:50%;display:grid;place-items:center;background:var(--pri2);color:var(--pri);font-size:12px}
 nav{display:flex;gap:22px;margin:0 auto;font-weight:600}nav a{padding:6px 0;border-bottom:2px solid transparent;transition:color .2s,border-color .2s}nav a:hover,nav a.on{color:var(--indigo);border-color:var(--indigo)}
 .btn{display:inline-block;border:0;cursor:pointer;background:var(--pri);color:#fff;padding:11px 22px;border-radius:999px;font:600 15px Outfit, sans-serif;transition:transform .2s,box-shadow .2s,background .2s;box-shadow:0 6px 16px rgba(238,91,37,.2)}.btn:hover{transform:translateY(-2px);box-shadow:0 10px 22px rgba(238,91,37,.27)}button:disabled{opacity:.6;cursor:not-allowed}
 .btn.o{background:transparent;color:var(--pri);border:1.5px solid var(--pri)}
@@ -41,14 +41,14 @@ label{font-size:14px;font-weight:500;display:grid;gap:4px}.stp{display:flex;gap:
 .lb .ph{width:min(640px,100%);aspect-ratio:16/10;cursor:default}
 footer{background:var(--pri2);color:var(--ink);padding:44px 0 20px;margin-top:30px;border-bottom:6px solid var(--pri)}footer a{display:block;margin:4px 0;opacity:.85}footer h4{margin:0 0 8px;color:var(--ink)}.cp{border-top:1px solid #edcdbb;margin-top:26px;padding-top:14px;font-size:13px;text-align:center}
 .ok{color:#15803d;font-weight:600}.error{color:#b42318;font-weight:600}.notice{padding:12px 16px;border:1px solid var(--line);border-radius:12px;background:var(--card);color:var(--mut);font-size:14px}.fade{animation:f .5s}@keyframes f{from{opacity:0;transform:translateY(10px)}}.reveal{opacity:0;transform:translateY(14px);transition:opacity .55s ease,transform .55s ease}.reveal.visible{opacity:1;transform:none}
-@media(max-width:600px){.w{padding:0 16px}.hd{padding:8px 16px}.logos{gap:6px}.logos i{height:28px}.lg svg,.lg b{width:36px;height:36px}.hero{padding:58px 0}.ban{padding:30px 20px}.c{padding:19px}.sld .ph{aspect-ratio:4/3}}
+@media(max-width:600px){.w{padding:0 16px}.hd{padding:8px 16px}.logos{gap:6px}.logos i{height:28px}.lg svg,.lg img,.lg b{width:36px;height:36px}.hero{padding:58px 0}.ban{padding:30px 20px}.c{padding:19px}.sld .ph{aspect-ratio:4/3}}
 @media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}*,*:before,*:after{animation-duration:.01ms!important;animation-iteration-count:1!important;scroll-behavior:auto!important;transition-duration:.01ms!important}.reveal{opacity:1;transform:none}}
 </style></head><body>
 <div class="site-shell">
 <header><div class="hd">
  <div class="logos">
   <div class="lg"><svg viewBox="0 0 48 48"><circle cx="24" cy="24" r="22" fill="#fff" stroke="#16253b" stroke-width="2"/><circle cx="24" cy="24" r="12" fill="#16253b"/><text x="24" y="29" text-anchor="middle" font-size="14" fill="#fff" font-weight="700">Σ</text></svg><span>Analytics<br><em style="color:#ee5b25">Society of India</em><br>SVPCET Chapter</span></div><i></i>
-  <div class="lg"><svg viewBox="0 0 48 48"><circle cx="24" cy="24" r="22" fill="#fff" stroke="#2f5da8" stroke-width="3"/><circle cx="24" cy="24" r="14" fill="#dbe9f9" stroke="#2f5da8"/><text x="24" y="28" text-anchor="middle" font-size="9" fill="#2f5da8" font-weight="700">SVPCET</text></svg></div><i></i>
+  <div class="lg"><img src="assets/svpcet-logo.jpg" alt="St. Vincent Pallotti College of Engineering &amp; Technology, Nagpur logo"></div><i></i>
   <div class="lg"><b>IIMB</b><span>IIM<br>Bangalore</span></div>
  </div>
  <nav id="nav"><a href="#home" data-p="home">Home</a><a href="#events" data-p="events">Events</a><a href="#gallery" data-p="gallery">Gallery</a><a href="#committee" data-p="committee">Committee</a><a href="#join" data-p="join">Join Now</a></nav>
