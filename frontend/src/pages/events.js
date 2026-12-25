@@ -37,10 +37,15 @@ function evIsUpcoming(e) {
   return d >= today;
 }
 
-function evPosterHtml(e) {
+function evPosterHtml(e, num = 1) {
   const src = evPoster(e);
   if (src) return `<img src="${escapeHtml(src)}" alt="${escapeHtml(evTitle(e))} poster" loading="lazy">`;
-  return `<div class="ej-poster-art"><span>${escapeHtml(evCategory(e))}</span><strong>${escapeHtml(evTitle(e))}</strong><span>${escapeHtml(evDateStr(e) || "ASI · SVPCET × IIMB")}</span></div>`;
+  const d = evDateObj(e);
+  const dateBadge = d
+    ? d.toLocaleDateString("en-US", { day: "2-digit", month: "short", year: "numeric" }).toUpperCase()
+    : evDateStr(e) || "SVPCET × IIMB";
+  const issueNo = String(num).padStart(2, "0");
+  return `<div class="ej-poster-art"><div class="ej-pm-top"><span>THE ASI JOURNAL</span><em>EDITION ${issueNo}</em></div><div class="ej-pm-mid"><span class="ej-pm-cat">${escapeHtml(evCategory(e))}</span><strong>${escapeHtml(evTitle(e))}</strong></div><span class="ej-pm-num" aria-hidden="true">${issueNo}</span><div class="ej-pm-foot"><span>${escapeHtml(dateBadge)}</span><span>SVPCET × IIMB</span></div></div>`;
 }
 
 function evMatchingAlbum(e) {
@@ -76,7 +81,7 @@ function ejCoverStoryHtml() {
   const external = /^https?:\/\//i.test(regUrl);
   const desc = evDesc(e) || "Explore this chapter experience hosted by ASI SVPCET.";
   return `<article class="ej-cover">
-  <div class="ej-cover-frame"><span class="ej-cover-tag">FEATURED STORY</span>${evPosterHtml(e)}</div>
+  <div class="ej-cover-frame"><span class="ej-cover-tag">FEATURED STORY</span>${evPosterHtml(e, idx + 1)}</div>
   <div class="ej-cover-body">
     <span class="ej-kicker">${escapeHtml(evCategory(e))}</span>
     <h3 class="ej-cover-title">${escapeHtml(evTitle(e))}</h3>
@@ -106,7 +111,7 @@ function ejLatestStoriesHtml() {
     .map(({ e, idx }, i) => {
       const slot = i === 0 ? "lead" : i === 1 ? "portrait" : "sub";
       const desc = evDesc(e) || "Details and highlights from this ASI SVPCET chapter event.";
-      return `<article class="ej-story ${slot}" onclick="openEventModal(${idx})"><div class="ej-story-media">${evPosterHtml(e)}</div><span class="ej-kicker">${escapeHtml(evCategory(e))}</span><h3 class="ej-story-title">${escapeHtml(evTitle(e))}</h3>${evDateStr(e) ? `<div class="ej-meta-line"><span>${escapeHtml(evDateStr(e))}</span>${evVenue(e) ? `<span>${escapeHtml(evVenue(e))}</span>` : ""}</div>` : ""}<p class="ej-story-desc">${escapeHtml(desc)}</p><button type="button" class="ej-read-link" onclick="event.stopPropagation();openEventModal(${idx})">Read Story <span aria-hidden="true">→</span></button></article>`;
+      return `<article class="ej-story ${slot}" onclick="openEventModal(${idx})"><div class="ej-story-media">${evPosterHtml(e, idx + 1)}</div><span class="ej-kicker">${escapeHtml(evCategory(e))}</span><h3 class="ej-story-title">${escapeHtml(evTitle(e))}</h3>${evDateStr(e) ? `<div class="ej-meta-line"><span>${escapeHtml(evDateStr(e))}</span>${evVenue(e) ? `<span>${escapeHtml(evVenue(e))}</span>` : ""}</div>` : ""}<p class="ej-story-desc">${escapeHtml(desc)}</p><button type="button" class="ej-read-link" onclick="event.stopPropagation();openEventModal(${idx})">Read Story <span aria-hidden="true">→</span></button></article>`;
     })
     .join("")}</div>`;
 }
@@ -150,7 +155,7 @@ export function openEventModal(idx) {
   const external = /^https?:\/\//i.test(regUrl);
   const album = evMatchingAlbum(e);
   const desc = evDesc(e) || "Full details for this ASI SVPCET chapter event.";
-  $("#emContent").innerHTML = `<div class="ej-modal-media">${evPosterHtml(e)}<button type="button" class="ej-modal-close" id="emClose" aria-label="Close event details" onclick="closeEventModal()">×</button></div><div class="ej-modal-body"><span class="ej-kicker">${escapeHtml(evCategory(e))} · ${escapeHtml(evRegStatus(e))}</span><h2 id="emTitle">${escapeHtml(evTitle(e))}</h2><div class="ej-meta-line">${evDateStr(e) ? `<span>${escapeHtml(evDateStr(e))}${evTimeStr(e) ? ` · ${escapeHtml(evTimeStr(e))}` : ""}</span>` : ""}${evVenue(e) ? `<span>${escapeHtml(evVenue(e))}</span>` : ""}</div><p style="margin:0;color:var(--mut);line-height:1.6">${escapeHtml(desc)}</p><div class="ej-actions">${regUrl ? `<a class="btn" href="${escapeHtml(regUrl)}"${external ? ' target="_blank" rel="noopener noreferrer"' : ""} onclick="closeEventModal()">Register Now</a>` : ""}${album ? `<button type="button" class="btn o" onclick="closeEventModal();location.hash='#gallery';openAlbum('${escapeHtml(album.id)}',0)">View Gallery</button>` : ""}<button type="button" class="btn o" onclick="closeEventModal()">Close</button></div></div>`;
+  $("#emContent").innerHTML = `<div class="ej-modal-media">${evPosterHtml(e, idx + 1)}<button type="button" class="ej-modal-close" id="emClose" aria-label="Close event details" onclick="closeEventModal()">×</button></div><div class="ej-modal-body"><span class="ej-kicker">${escapeHtml(evCategory(e))} · ${escapeHtml(evRegStatus(e))}</span><h2 id="emTitle">${escapeHtml(evTitle(e))}</h2><div class="ej-meta-line">${evDateStr(e) ? `<span>${escapeHtml(evDateStr(e))}${evTimeStr(e) ? ` · ${escapeHtml(evTimeStr(e))}` : ""}</span>` : ""}${evVenue(e) ? `<span>${escapeHtml(evVenue(e))}</span>` : ""}</div><p style="margin:0;color:var(--mut);line-height:1.6">${escapeHtml(desc)}</p><div class="ej-actions">${regUrl ? `<a class="btn" href="${escapeHtml(regUrl)}"${external ? ' target="_blank" rel="noopener noreferrer"' : ""} onclick="closeEventModal()">Register Now</a>` : ""}${album ? `<button type="button" class="btn o" onclick="closeEventModal();location.hash='#gallery';openAlbum('${escapeHtml(album.id)}',0)">View Gallery</button>` : ""}<button type="button" class="btn o" onclick="closeEventModal()">Close</button></div></div>`;
   const modal = $("#em");
   modal.setAttribute("aria-hidden", "false");
   modal.classList.add("on");
@@ -194,11 +199,16 @@ export function renderEvents() {
 <section class="ej-masthead"><div class="w">
   <div class="ej-toprow"><span>ASI · SVPCET</span><strong>THE EVENTS JOURNAL</strong><span>EVENTS &amp; EXPERIENCES</span></div>
   <div class="ej-mast-meta"><span>ANALYTICS SOCIETY OF INDIA</span><span class="ej-issue-pill"><i class="ej-orb-dot" aria-hidden="true"></i>SVPCET × IIM BANGALORE</span></div>
-  <h1 class="ej-display">Ideas.<br><em>People.</em><br>Experiences.</h1>
-  <div class="ej-mast-foot"><p class="ej-mast-lead">Exploring the workshops, conversations, competitions and experiences shaping the ASI SVPCET community.</p><div class="ej-mast-actions"><button type="button" class="btn" onclick="document.getElementById('ejSchedule')?.scrollIntoView({behavior:'smooth'})">Explore Journal</button><a class="btn o" href="#join">Join ASI</a></div></div>
+  <div class="ej-mast-split">
+    <div class="ej-mast-left">
+      <h1 class="ej-display">Ideas.<br><em>People.</em><br>Experiences.</h1>
+    </div>
+    <div class="ej-mast-right">
+      <div><span class="ej-kicker" style="margin-bottom:4px">COVER STORY · FEATURED EDITION</span></div>
+      ${ejCoverStoryHtml()}
+    </div>
+  </div>
 </div></section>
-
-<section class="ej-sec"><div class="w ej-reveal"><div class="ej-sec-head"><div><span class="ej-kicker">COVER STORY</span><h2 class="ej-sec-title">Featured Edition</h2></div></div>${ejCoverStoryHtml()}</div></section>
 
 <section class="ej-sec" id="ejStories"><div class="w ej-reveal"><div class="ej-sec-head"><div><span class="ej-kicker">LATEST STORIES</span><h2 class="ej-sec-title">Stories Worth Exploring</h2><p class="ej-sec-sub">Discover the latest experiences and activities from the ASI community.</p></div></div><div id="ejCatWrap">${ejCategoryIndexHtml()}</div><div id="ejStoriesWrap">${ejLatestStoriesHtml()}</div></div></section>
 

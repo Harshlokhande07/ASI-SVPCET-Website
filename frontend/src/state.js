@@ -41,16 +41,6 @@ export const EV = [
     up: false,
     regStatus: "Archived",
   },
-  {
-    t: "ASI SVPCET Chapter Induction & Orientation",
-    c: "Activities",
-    d: "2025-09-10",
-    tm: "3:00 PM – 5:00 PM",
-    v: "Conference Room, Block A",
-    x: "Welcoming new student members to the Analytics Society of India chapter with roadmap briefings and peer networking.",
-    up: false,
-    regStatus: "Archived",
-  },
 ];
 export const MIN_ALBUM_PHOTOS = 3;
 export const API_BASE = "http://127.0.0.1:3000";
