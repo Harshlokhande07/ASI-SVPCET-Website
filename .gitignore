@@ -2,3 +2,6 @@ node_modules/
 dist/
 .env
 frontend/.env
+data/*
+!data/events.json
+uploads/
