@@ -20,7 +20,7 @@ import { fileURLToPath } from "node:url";
 import express from "express";
 import Database from "better-sqlite3";
 import multer from "multer";
-import { CM } from "../frontend/src/data/committee.js";
+import { CM } from "./seed/committee.js";
 
 const scrypt = promisify(scryptCallback);
 const serverDirectory = path.dirname(fileURLToPath(import.meta.url));
