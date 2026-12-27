@@ -21,7 +21,6 @@ import express from "express";
 import Database from "better-sqlite3";
 import multer from "multer";
 import { CM } from "../frontend/src/data/committee.js";
-import cors from 'cors';
 
 const scrypt = promisify(scryptCallback);
 const serverDirectory = path.dirname(fileURLToPath(import.meta.url));
@@ -33,6 +32,7 @@ const uploadStagingDirectory = path.join(uploadDirectory, ".staging");
 const port = Number(process.env.PORT || 3000);
 const sessionLifetimeMs = 8 * 60 * 60 * 1000;
 const isProduction = process.env.NODE_ENV === "production";
+const cookieSecure = process.env.COOKIE_SECURE ? process.env.COOKIE_SECURE === "true" : isProduction;
 const configuredOrigins = (process.env.APP_ORIGINS || "")
     .split(",")
     .map((origin) => origin.trim())
@@ -377,7 +377,6 @@ database.prepare("DELETE FROM sessions WHERE expires_at <= ?").run(Date.now());
 
 const dummyPasswordHash = await hashPassword(randomBytes(32).toString("hex"));
 const app = express();
-app.use(cors());
 const loginAttempts = new Map();
 const signupAttempts = new Map();
 
@@ -413,6 +412,11 @@ function rateLimit(store, limit, windowMs, label) {
   return (request, response, next) => {
     const key = request.ip || request.socket.remoteAddress || "unknown";
     const now = Date.now();
+    if (store.size > 100) {
+      for (const [entryKey, entry] of store.entries()) {
+        if (entry.resetAt <= now) store.delete(entryKey);
+      }
+    }
     const current = store.get(key);
     if (!current || current.resetAt <= now) {
       store.set(key, { count: 1, resetAt: now + windowMs });
@@ -428,7 +432,7 @@ function rateLimit(store, limit, windowMs, label) {
 }
 
 function setSessionCookie(response, token) {
-  const secure = isProduction ? "; Secure" : "";
+  const secure = cookieSecure ? "; Secure" : "";
   response.set(
     "Set-Cookie",
     `asi_session=${token}; HttpOnly; SameSite=Lax; Path=/; Max-Age=${sessionLifetimeMs / 1000}${secure}`
@@ -436,7 +440,7 @@ function setSessionCookie(response, token) {
 }
 
 function clearSessionCookie(response) {
-  const secure = isProduction ? "; Secure" : "";
+  const secure = cookieSecure ? "; Secure" : "";
   response.set("Set-Cookie", `asi_session=; HttpOnly; SameSite=Lax; Path=/; Max-Age=0${secure}`);
 }
 
@@ -845,7 +849,8 @@ app.get("/api/session", (request, response) => {
   if (!token) return response.json({ user: null });
   const user = database
     .prepare(
-      `SELECT users.id, users.username, users.role
+      `SELECT users.id, users.username, users.email, users.full_name AS fullName,
+              users.role, users.payment_status AS paymentStatus
        FROM sessions JOIN users ON users.id = sessions.user_id
        WHERE sessions.token_hash = ? AND sessions.expires_at > ?`
     )
@@ -856,20 +861,61 @@ app.get("/api/session", (request, response) => {
   }
   response.json({ user });
 });
-app.post("/api/login", rateLimit(loginAttempts, 5, 15 * 60 * 1000, "sign-in"), async (request, response) => {
-  const username = typeof request.body?.username === "string" ? request.body.username.trim() : "";
+app.get("/api/profile", requireAuth, (request, response) => {
+  const profile = database
+    .prepare(
+      `SELECT id, username, email, full_name AS fullName, dob, address,
+              year_of_study AS yearOfStudy, college, phone,
+              enrollment_number AS enrollmentNumber, department, why_join AS whyJoin,
+              role, payment_status AS paymentStatus, created_at AS createdAt
+       FROM users WHERE id = ?`
+    )
+    .get(request.user.id);
+  if (!profile) return response.status(404).json({ error: "Account not found." });
+  response.json({ profile });
+});
+const loginLimit = Math.max(1, Number(process.env.LOGIN_RATE_LIMIT || 5));
+const loginWindowMs = Math.max(1000, Number(process.env.LOGIN_RATE_WINDOW_MS || 15 * 60 * 1000));
+app.post("/api/login", rateLimit(loginAttempts, loginLimit, loginWindowMs, "sign-in"), async (request, response) => {
+  const rawIdentifier =
+    typeof request.body?.username === "string"
+      ? request.body.username
+      : typeof request.body?.email === "string"
+        ? request.body.email
+        : "";
+  const identifier = rawIdentifier.trim();
   const password = typeof request.body?.password === "string" ? request.body.password : "";
-  if (!username || !password || password.length > 128) {
-    return response.status(400).json({ error: "Enter your username and password." });
+  if (!identifier || !password || password.length > 128) {
+    return response.status(400).json({ error: "Enter your username or email and password." });
   }
   const user = database
-    .prepare("SELECT id, username, role, password_hash AS passwordHash FROM users WHERE username = ? COLLATE NOCASE")
-    .get(username);
+    .prepare(
+      `SELECT id, username, email, full_name AS fullName, role,
+              payment_status AS paymentStatus, password_hash AS passwordHash
+       FROM users
+       WHERE username = ? COLLATE NOCASE OR email = ? COLLATE NOCASE`
+    )
+    .get(identifier, identifier);
   const valid = await verifyPassword(password, user?.passwordHash || dummyPasswordHash);
-  if (!user || !valid) return response.status(401).json({ error: "Incorrect username or password." });
+  if (!user || !valid) return response.status(401).json({ error: "Incorrect username/email or password." });
   loginAttempts.delete(request.ip || request.socket.remoteAddress || "unknown");
+  const previousToken = getCookie(request, "asi_session");
+  if (previousToken) {
+    database
+      .prepare("DELETE FROM sessions WHERE token_hash = ?")
+      .run(createHash("sha256").update(previousToken).digest("hex"));
+  }
   createSession(user.id, response);
-  response.json({ user: { id: user.id, username: user.username, role: user.role } });
+  response.json({
+    user: {
+      id: user.id,
+      username: user.username,
+      email: user.email || null,
+      fullName: user.fullName || null,
+      role: user.role,
+      paymentStatus: user.paymentStatus,
+    },
+  });
 });
 app.post("/api/logout", requireAuth, (request, response) => {
   const token = getCookie(request, "asi_session");
@@ -932,7 +978,14 @@ app.post(
         );
       createSession(Number(result.lastInsertRowid), response);
       response.status(201).json({
-        user: { id: Number(result.lastInsertRowid), username: fields.username, role: "member" },
+        user: {
+          id: Number(result.lastInsertRowid),
+          username: fields.username,
+          email: fields.email,
+          fullName: fields.fullName,
+          role: "member",
+          paymentStatus: "pending",
+        },
       });
     } catch (error) {
       if (error.code === "SQLITE_CONSTRAINT_UNIQUE") {
@@ -1444,5 +1497,8 @@ app.use((error, request, response, next) => {
 });
 
 const host = process.env.HOST || (isProduction ? "0.0.0.0" : "127.0.0.1");
-const PORT = process.env.PORT || 3000;
-app.listen(PORT, () => console.log(`Server running on port ${PORT}`));
+const PORT = Number(process.env.PORT || 3000);
+if (process.env.DISABLE_AUTO_LISTEN !== "true") {
+  app.listen(PORT, host, () => console.log(`Server running on http://${host}:${PORT}`));
+}
+export { app, database };

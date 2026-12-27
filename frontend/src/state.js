@@ -57,6 +57,8 @@ export const state = {
   activeAlbumEvent: null,
   adminSession: false,
   currentUser: null,
+  memberProfile: null,
+  profileError: "",
   committeeMembers: null,
   committeeError: "",
   adminCommitteeError: "",
@@ -94,8 +96,16 @@ export const initials = (name) =>
     .slice(0, 2)
     .toUpperCase();
 
-export const apiFetch = (url, options = {}) =>
-  fetch(`${API_BASE}${url}`, { ...options, credentials: "include" });
+export const apiFetch = async (url, options = {}) => {
+  const response = await fetch(`${API_BASE}${url}`, { ...options, credentials: "include" });
+  if (response.status === 401 && state.currentUser && !["/api/login", "/api/signup"].includes(url)) {
+    state.currentUser = null;
+    state.adminSession = false;
+    state.memberProfile = null;
+    window.dispatchEvent(new CustomEvent("asi:session-expired"));
+  }
+  return response;
+};
 
 export async function apiJson(response) {
   let data;

@@ -33,6 +33,7 @@ import {
 } from "./pages/gallery.js";
 import { renderCommittee } from "./pages/committee.js";
 import { renderJoin } from "./pages/join.js";
+import { renderProfile, loadMemberProfile } from "./pages/profile.js";
 import { renderAdmin, loadAdminMembers, updateMemberPayment } from "./pages/admin.js";
 import { loadAdminFooter, saveFooterSettings } from "./pages/admin-footer.js";
 import {
@@ -60,6 +61,7 @@ const P = {
   gallery: renderGallery,
   committee: renderCommittee,
   join: renderJoin,
+  profile: renderProfile,
   admin: renderAdmin,
 };
 
@@ -92,6 +94,8 @@ export function render() {
     loadAdminContent();
     loadAdminCommittee();
     loadAdminFooter();
+  } else if (k === "profile" && state.currentUser) {
+    loadMemberProfile();
   }
   syncEventTrainSpacing();
   if (k === "events") initEventsObserver();
@@ -124,8 +128,19 @@ function updateLoginButton() {
       : "Member Logout"
     : "Login";
   $("#adminNav").hidden = !state.adminSession;
+  $("#profileNav").hidden = !state.currentUser || state.adminSession;
   $("#joinNav").hidden = Boolean(state.currentUser);
   $("#joinFooter").hidden = Boolean(state.currentUser);
+}
+
+function togglePasswordVisibility(inputId, button) {
+  const input = document.getElementById(inputId);
+  if (!input || !button) return;
+  const show = input.type === "password";
+  input.type = show ? "text" : "password";
+  button.textContent = show ? "Hide" : "Show";
+  button.setAttribute("aria-label", show ? "Hide password" : "Show password");
+  button.setAttribute("aria-pressed", String(show));
 }
 
 function showLogin() {
@@ -162,7 +177,12 @@ function openLogin() {
 async function doLogin(e) {
   e.preventDefault();
   const error = $("#loginError");
+  const submitBtn = $("#loginSubmitBtn");
   error.textContent = "";
+  if (submitBtn) {
+    submitBtn.disabled = true;
+    submitBtn.textContent = "Signing in...";
+  }
   try {
     const result = await apiJson(
       await apiFetch("/api/login", {
@@ -173,15 +193,21 @@ async function doLogin(e) {
     );
     state.currentUser = result.user;
     state.adminSession = state.currentUser.role === "admin";
+    state.memberProfile = null;
     updateLoginButton();
     e.target.reset();
     closeM();
     if (state.adminSession) location.hash = "#admin";
-    else if (location.hash === "#admin") location.hash = "#home";
+    else location.hash = "#profile";
     await loadGallery();
     render();
   } catch (x) {
     error.textContent = authError(x);
+  } finally {
+    if (submitBtn) {
+      submitBtn.disabled = false;
+      submitBtn.textContent = "Sign In";
+    }
   }
   return false;
 }
@@ -220,8 +246,9 @@ async function logoutUser() {
     await apiJson(await apiFetch("/api/logout", { method: "POST" }));
     state.currentUser = null;
     state.adminSession = false;
+    state.memberProfile = null;
     updateLoginButton();
-    if (location.hash === "#gallery" || location.hash === "#admin") {
+    if (["#gallery", "#admin", "#profile"].includes(location.hash)) {
       location.hash = "#home";
     }
     render();
@@ -231,6 +258,18 @@ async function logoutUser() {
   }
 }
 
+window.addEventListener("asi:session-expired", () => {
+  state.currentUser = null;
+  state.adminSession = false;
+  state.memberProfile = null;
+  updateLoginButton();
+  if (["#admin", "#profile"].includes(location.hash)) {
+    location.hash = "#home";
+  }
+  render();
+  openLogin();
+});
+
 Object.assign(window, {
   showLogin,
   showSignup,
@@ -239,6 +278,9 @@ Object.assign(window, {
   closeM,
   doLogin,
   doSignup,
+  logoutUser,
+  togglePasswordVisibility,
+  loadMemberProfile,
   openAlbum,
   closeG,
   gs,
