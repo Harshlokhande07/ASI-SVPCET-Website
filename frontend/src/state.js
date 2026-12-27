@@ -1,3 +1,7 @@
+import { CM } from "./data/committee.js";
+
+export { CM };
+
 // Temporary preview events (replace or clear when live events are ready)
 export const EV = [
   {
@@ -43,36 +47,9 @@ export const EV = [
   },
 ];
 export const MIN_ALBUM_PHOTOS = 3;
-export const API_BASE = "http://127.0.0.1:3000";
-export const STATIC_DEMO = !["127.0.0.1", "localhost"].includes(location.hostname);
-
-export const CM = [
-  { name: "Member Name", role: "Faculty Coordinator" },
-  { name: "Member Name", role: "Faculty Coordinator" },
-  {
-    name: "Kunjan Gurav",
-    role: "Core Member · Technical Website",
-    photo: "images/kunjan-gurav.png",
-    socials: {
-      instagram: "https://www.instagram.com/vedant_gurav__20/?utm_source=ig_web_button_share_sheet",
-      email: "mailto:vedantgurav108@gmail.com",
-      linkedin: "https://www.linkedin.com/in/kunjan-gurav-0374003b6?utm_source=share_via&utm_content=profile&utm_medium=member_android",
-    },
-  },
-  {
-    name: "Harsh Lokhande",
-    role: "Core Member · Technical Website",
-    socials: {
-      instagram: "https://www.instagram.com/harsh_lokhande_07",
-      email: "mailto:harshlokhandeshorts@gmail.com",
-      linkedin: "https://www.linkedin.com/in/harshlokhande07",
-    },
-  },
-  { name: "Member Name", role: "Core Member" },
-  { name: "Member Name", role: "Core Member" },
-  { name: "Member Name", role: "Core Member" },
-  { name: "Member Name", role: "Core Member" },
-];
+export const API_BASE = ["127.0.0.1", "localhost"].includes(location.hostname)
+  ? `${location.protocol}//${location.hostname}:3000`
+  : "";
 
 export const state = {
   GL: [],
@@ -80,6 +57,19 @@ export const state = {
   activeAlbumEvent: null,
   adminSession: false,
   currentUser: null,
+  committeeMembers: null,
+  committeeError: "",
+  adminCommitteeError: "",
+  journalEvents: null,
+  journalError: "",
+  trainEvents: null,
+  trainError: "",
+  adminTrainEvents: [],
+  adminTrainError: "",
+  adminJournalError: "",
+  footerSettings: null,
+  footerError: "",
+  adminFooterError: "",
   gf: "All",
   galleryError: "",
   galleryLoaded: false,
@@ -112,7 +102,7 @@ export async function apiJson(response) {
   try {
     data = await response.json();
   } catch {
-    throw new Error("Gallery backend server is not running on http://127.0.0.1:3000.");
+    throw new Error("The site API returned an invalid response.");
   }
   if (!response.ok) throw new Error(data.error || "The request could not be completed.");
   return data;
@@ -120,8 +110,47 @@ export async function apiJson(response) {
 
 export function authError(error) {
   return error instanceof TypeError
-    ? "Gallery backend server is not running on http://127.0.0.1:3000."
+    ? "The site API is unavailable. Start the backend server and try again."
     : error.message;
+}
+
+export async function loadJournalEvents() {
+  try {
+    const result = await apiJson(await apiFetch("/api/journal-events"));
+    state.journalEvents = result.events;
+    state.journalError = "";
+  } catch (error) {
+    state.journalEvents = null;
+    state.journalError = authError(error);
+  }
+}
+
+export async function loadTrainEvents() {
+  try {
+    const result = await apiJson(await apiFetch("/api/train-events"));
+    state.trainEvents = result.events;
+    state.trainError = "";
+  } catch (error) {
+    state.trainEvents = null;
+    state.trainError = authError(error);
+  }
+}
+
+export const publicPhotoUrl = (value) =>
+  String(value || "").startsWith("/uploads/") ? `${API_BASE}${value}` : value;
+
+export async function loadCommittee() {
+  try {
+    const result = await apiJson(await apiFetch("/api/committee"));
+    state.committeeMembers = result.members.map((member) => ({
+      ...member,
+      photo: publicPhotoUrl(member.photo),
+    }));
+    state.committeeError = "";
+  } catch (error) {
+    state.committeeMembers = null;
+    state.committeeError = authError(error);
+  }
 }
 
 export function formatAlbumDate(value) {
@@ -142,11 +171,4 @@ export function syncEventTrainSpacing() {
   document.querySelectorAll(".event-train").forEach((train) => {
     train.style.paddingRight = `${gap}px`;
   });
-}
-
-export function setTheme(t) {
-  document.documentElement.setAttribute("data-t", t);
-  try {
-    localStorage.setItem("asiTheme", t);
-  } catch {}
 }

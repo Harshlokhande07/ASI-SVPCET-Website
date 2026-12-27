@@ -1,10 +1,11 @@
 import { EV, state, $, escapeHtml } from "../state.js";
 
-const EJ_CATEGORIES = ["All", "Workshops", "Seminars", "Competitions", "Guest Lectures", "Meetings", "Activities"];
+const EJ_CATEGORIES = ["All", "Workshops", "Seminars", "Competitions", "Guest Lectures", "Meetings", "Activities", "Other"];
 let activeCategory = "All";
 let evReturnFocus = null;
 
 const norm = (v) => String(v ?? "").trim();
+const eventList = () => state.journalEvents ?? EV;
 const evTitle = (e) => norm(e.t || e.title || e.name || "Untitled Event");
 const evCategory = (e) => norm(e.c || e.category || "Events");
 const evDateStr = (e) => norm(e.d || e.date);
@@ -12,7 +13,9 @@ const evTimeStr = (e) => norm(e.tm || e.time);
 const evVenue = (e) => norm(e.v || e.venue || e.place);
 const evDesc = (e) => norm(e.x || e.description);
 const evPoster = (e) => norm(e.poster || e.image || e.img || e.photo);
-const evRegUrl = (e) => norm(e.reg || e.registrationUrl || e.registerUrl || e.url) || (e.up ? "#join" : "");
+const evRegUrl = (e) =>
+  norm(e.reg || e.registrationUrl || e.registerUrl || e.url) ||
+  (!state.currentUser && evIsUpcoming(e) ? "#join" : "");
 const evRegStatus = (e) => norm(e.regStatus || e.status) || (e.up ? "Registration Open" : "Archived");
 
 function evDateObj(e) {
@@ -56,17 +59,19 @@ function evMatchingAlbum(e) {
 }
 
 function evFilteredByCategory() {
-  return EV.map((e, idx) => ({ e, idx })).filter(
+  return eventList().map((e, idx) => ({ e, idx })).filter(
     ({ e }) => activeCategory === "All" || evCategory(e).toLowerCase() === activeCategory.toLowerCase()
   );
 }
 
 function ejEmptyAnnouncementHtml(showReset = false) {
-  return `<div class="ej-empty-editorial"><div><span class="ej-kicker">THE NEXT CHAPTER</span><h3>Our Next Story Is Being Written.</h3><p>We're preparing new workshops, conversations and experiences for the ASI community. Stay connected — something exciting is coming.</p><div class="ej-actions"><a class="btn" href="#join">Join Our Community</a><a class="btn o" href="#gallery">Explore the Gallery</a>${showReset ? `<button type="button" class="btn o" onclick="ejSetCategory('All')">Show All Interests</button>` : ""}</div></div><div class="ej-empty-mono" aria-hidden="true">ASI</div></div>`;
+  const joinAction = state.currentUser ? "" : '<a class="btn" href="#join">Join Our Community</a>';
+  return `<div class="ej-empty-editorial"><div><span class="ej-kicker">THE NEXT CHAPTER</span><h3>Our Next Story Is Being Written.</h3><p>We're preparing new workshops, conversations and experiences for the ASI community. Stay connected — something exciting is coming.</p><div class="ej-actions">${joinAction}<a class="btn o" href="#gallery">Explore the Gallery</a>${showReset ? `<button type="button" class="btn o" onclick="ejSetCategory('All')">Show All Interests</button>` : ""}</div></div><div class="ej-empty-mono" aria-hidden="true">ASI</div></div>`;
 }
 
 function ejCoverStoryHtml() {
-  const indexed = EV.map((e, idx) => ({ e, idx }));
+  const events = eventList();
+  const indexed = events.map((e, idx) => ({ e, idx }));
   const featured =
     indexed.find(({ e }) => e.featured || e.pinned) ||
     indexed
@@ -102,7 +107,7 @@ function ejCategoryIndexHtml() {
 function ejLatestStoriesHtml() {
   const list = evFilteredByCategory();
   if (!list.length) {
-    return EV.length
+    return eventList().length
       ? ejEmptyAnnouncementHtml(true)
       : `<p style="margin:0;color:var(--mut);font-size:15px">No published stories yet. New chapter experiences will appear here once announced.</p>`;
   }
@@ -148,7 +153,7 @@ export function ejSetCategory(cat) {
 }
 
 export function openEventModal(idx) {
-  const e = EV[idx];
+  const e = eventList()[idx];
   if (!e) return;
   evReturnFocus = document.activeElement;
   const regUrl = evRegUrl(e);
@@ -196,6 +201,7 @@ export function initEventsObserver() {
 
 export function renderEvents() {
   return `<div class="ej">
+${state.adminSession && state.journalError ? `<p class="w admin-note error" role="status">${escapeHtml(state.journalError)}</p>` : ""}
 <section class="ej-masthead"><div class="w">
   <div class="ej-toprow"><span>ASI · SVPCET</span><strong>THE EVENTS JOURNAL</strong><span>EVENTS &amp; EXPERIENCES</span></div>
   <div class="ej-mast-meta"><span>ANALYTICS SOCIETY OF INDIA</span><span class="ej-issue-pill"><i class="ej-orb-dot" aria-hidden="true"></i>SVPCET × IIM BANGALORE</span></div>

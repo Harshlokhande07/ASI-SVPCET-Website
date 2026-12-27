@@ -1,14 +1,16 @@
 import {
   state,
-  STATIC_DEMO,
   $,
   apiFetch,
   apiJson,
   authError,
+  loadCommittee,
+  loadJournalEvents,
+  loadTrainEvents,
   syncEventTrainSpacing,
-  setTheme,
 } from "./state.js";
-import { renderHome } from "./pages/home.js";
+import { loadFooterSettings } from "./footer.js";
+import { renderHome, stepMission } from "./pages/home.js";
 import {
   renderEvents,
   ejSetCategory,
@@ -25,9 +27,32 @@ import {
   selectGalleryPhoto,
   addAlbum,
   deleteAlbum,
+  deleteGalleryPhoto,
+  editAlbum,
+  resetAlbumForm,
 } from "./pages/gallery.js";
 import { renderCommittee } from "./pages/committee.js";
-import { renderJoin, reg } from "./pages/join.js";
+import { renderJoin } from "./pages/join.js";
+import { renderAdmin, loadAdminMembers, updateMemberPayment } from "./pages/admin.js";
+import { loadAdminFooter, saveFooterSettings } from "./pages/admin-footer.js";
+import {
+  deleteCommitteeMember,
+  editCommitteeMember,
+  loadAdminCommittee,
+  resetCommitteeMemberForm,
+  saveCommitteeMember,
+} from "./pages/admin-committee.js";
+import {
+  deleteJournalEvent,
+  deleteTrainEvent,
+  editJournalEvent,
+  editTrainEvent,
+  loadAdminContent,
+  resetJournalEvent,
+  resetTrainEvent,
+  saveJournalEvent,
+  saveTrainEvent,
+} from "./pages/admin-content.js";
 
 const P = {
   home: renderHome,
@@ -35,26 +60,50 @@ const P = {
   gallery: renderGallery,
   committee: renderCommittee,
   join: renderJoin,
+  admin: renderAdmin,
 };
 
+const signupForm = $("#signupForm");
+const signupPassword = signupForm.elements.password;
+const signupConfirmation = signupForm.elements.confirmPassword;
+const passwordMatchMessage = $("#passwordMatchMessage");
+
+signupForm.addEventListener("input", (event) => {
+  if (!["password", "confirmPassword"].includes(event.target.name)) return;
+  const mismatch = signupConfirmation.value && signupPassword.value !== signupConfirmation.value;
+  signupConfirmation.setCustomValidity(mismatch ? "Passwords must match exactly." : "");
+  passwordMatchMessage.textContent = mismatch
+    ? "Passwords do not match."
+    : signupConfirmation.value
+      ? "Passwords match."
+      : "";
+  passwordMatchMessage.classList.toggle("is-valid", Boolean(signupConfirmation.value) && !mismatch);
+});
+
 export function render() {
+  if (state.currentUser && location.hash === "#join") {
+    history.replaceState(null, "", "#home");
+  }
   const p = location.hash.slice(1) || "home";
   const k = P[p] ? p : "home";
   $("#app").innerHTML = P[k]();
+  if (k === "admin" && state.adminSession) {
+    loadAdminMembers();
+    loadAdminContent();
+    loadAdminCommittee();
+    loadAdminFooter();
+  }
   syncEventTrainSpacing();
   if (k === "events") initEventsObserver();
   document.querySelectorAll("nav a").forEach((a) => a.classList.toggle("on", a.dataset.p === k));
+  $("#joinNav").hidden = Boolean(state.currentUser);
+  $("#joinFooter").hidden = Boolean(state.currentUser);
   $("#nav").classList.remove("open");
   $("#menu").setAttribute("aria-expanded", "false");
   scrollTo(0, 0);
 }
 
 async function checkSession() {
-  if (STATIC_DEMO) {
-    state.currentUser = null;
-    state.adminSession = false;
-    return;
-  }
   try {
     const result = await apiJson(await apiFetch("/api/session"));
     state.currentUser = result.user || null;
@@ -67,13 +116,16 @@ async function checkSession() {
 
 function updateLoginButton() {
   const button = $("#loginBtn");
-  button.hidden = STATIC_DEMO;
-  button.style.display = STATIC_DEMO ? "none" : "";
+  button.hidden = false;
+  button.style.display = "";
   button.textContent = state.currentUser
     ? state.currentUser.role === "admin"
       ? "Admin Logout"
       : "Member Logout"
     : "Login";
+  $("#adminNav").hidden = !state.adminSession;
+  $("#joinNav").hidden = Boolean(state.currentUser);
+  $("#joinFooter").hidden = Boolean(state.currentUser);
 }
 
 function showLogin() {
@@ -85,16 +137,26 @@ function showLogin() {
 }
 
 function showSignup() {
-  $("#lt").textContent = "Create Account";
+  $("#lt").textContent = "Create Member Account";
   $("#loginForm").style.display = "none";
   $("#signupForm").style.display = "grid";
   $("#loginError").textContent = "";
   $("#signupError").textContent = "";
 }
 
+function openSignup() {
+  showSignup();
+  $("#lm").classList.add("on");
+}
+
 function closeM() {
   $("#lm").classList.remove("on");
   showLogin();
+}
+
+function openLogin() {
+  showLogin();
+  $("#lm").classList.add("on");
 }
 
 async function doLogin(e) {
@@ -106,7 +168,7 @@ async function doLogin(e) {
       await apiFetch("/api/login", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ identifier: $("#lu").value, password: $("#lp").value }),
+        body: JSON.stringify({ username: $("#lu").value, password: $("#lp").value }),
       })
     );
     state.currentUser = result.user;
@@ -114,6 +176,8 @@ async function doLogin(e) {
     updateLoginButton();
     e.target.reset();
     closeM();
+    if (state.adminSession) location.hash = "#admin";
+    else if (location.hash === "#admin") location.hash = "#home";
     await loadGallery();
     render();
   } catch (x) {
@@ -126,17 +190,16 @@ async function doSignup(e) {
   e.preventDefault();
   const error = $("#signupError");
   error.textContent = "";
+  if (signupPassword.value !== signupConfirmation.value) {
+    error.textContent = "Password and Confirm Password must match exactly.";
+    return false;
+  }
   try {
     const result = await apiJson(
       await apiFetch("/api/signup", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          email: $("#suEmail").value,
-          username: $("#suUsername").value,
-          password: $("#suPassword").value,
-          confirmPassword: $("#suConfirm").value,
-        }),
+        body: JSON.stringify(Object.fromEntries(new FormData(e.target))),
       })
     );
     state.currentUser = result.user;
@@ -144,7 +207,7 @@ async function doSignup(e) {
     updateLoginButton();
     e.target.reset();
     closeM();
-    await loadGallery();
+    location.hash = "#home";
     render();
   } catch (x) {
     error.textContent = authError(x);
@@ -158,7 +221,10 @@ async function logoutUser() {
     state.currentUser = null;
     state.adminSession = false;
     updateLoginButton();
-    if (location.hash === "#gallery") render();
+    if (location.hash === "#gallery" || location.hash === "#admin") {
+      location.hash = "#home";
+    }
+    render();
   } catch (error) {
     state.galleryError = authError(error);
     if (location.hash === "#gallery") render();
@@ -166,9 +232,10 @@ async function logoutUser() {
 }
 
 Object.assign(window, {
-  setTheme,
   showLogin,
   showSignup,
+  openSignup,
+  openLogin,
   closeM,
   doLogin,
   doSignup,
@@ -178,6 +245,9 @@ Object.assign(window, {
   selectGalleryPhoto,
   addAlbum: (e) => addAlbum(e, render),
   deleteAlbum: (id) => deleteAlbum(id, render),
+  deleteGalleryPhoto: (albumId, photoId) => deleteGalleryPhoto(albumId, photoId, render),
+  editAlbum,
+  resetAlbumForm,
   setGalleryFilter: (t) => {
     state.gf = t;
     render();
@@ -185,13 +255,24 @@ Object.assign(window, {
   ejSetCategory,
   openEventModal,
   closeEventModal,
-  reg,
+  stepMission,
+  loadAdminMembers,
+  loadAdminFooter,
+  saveFooterSettings,
+  updateMemberPayment,
+  editJournalEvent,
+  resetJournalEvent,
+  saveJournalEvent: (event) => saveJournalEvent(event, render),
+  deleteJournalEvent: (id) => deleteJournalEvent(id, render),
+  editTrainEvent,
+  resetTrainEvent,
+  saveTrainEvent: (event) => saveTrainEvent(event, render),
+  deleteTrainEvent: (id) => deleteTrainEvent(id, render),
+  editCommitteeMember,
+  resetCommitteeMemberForm,
+  saveCommitteeMember: (event) => saveCommitteeMember(event, render),
+  deleteCommitteeMember: (id) => deleteCommitteeMember(id, render),
 });
-
-try {
-  const savedTheme = localStorage.getItem("asiTheme");
-  if (savedTheme) setTheme(savedTheme);
-} catch {}
 
 window.addEventListener("resize", syncEventTrainSpacing, { passive: true });
 addEventListener("hashchange", render);
@@ -206,8 +287,7 @@ $("#loginBtn").onclick = () => {
     logoutUser();
     return;
   }
-  showLogin();
-  $("#lm").classList.add("on");
+  openLogin();
 };
 
 document.addEventListener("keydown", (event) => {
@@ -301,7 +381,14 @@ $("#gp").addEventListener(
 );
 
 async function initialize() {
-  await Promise.all([loadGallery(), checkSession()]);
+  await Promise.all([
+    loadGallery(),
+    loadCommittee(),
+    loadFooterSettings(),
+    loadJournalEvents(),
+    loadTrainEvents(),
+    checkSession(),
+  ]);
   updateLoginButton();
   render();
 }

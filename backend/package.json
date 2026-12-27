@@ -1,0 +1,16 @@
+{
+  "name": "asi-svpcet-backend",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "node --watch --env-file=.env index.js",
+    "start": "node --env-file=.env index.js"
+  },
+  "dependencies": {
+    "better-sqlite3": "^12.2.0",
+    "cors": "^2.8.6",
+    "express": "^5.1.0",
+    "multer": "^2.5.0"
+  }
+}
