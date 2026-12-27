@@ -1,0 +1,12 @@
+{
+  "rewrites": [
+    {
+      "source": "/api/:path*",
+      "destination": "/api/railway-proxy?__proxyPath=/api/:path*"
+    },
+    {
+      "source": "/uploads/:path*",
+      "destination": "/api/railway-proxy?__proxyPath=/uploads/:path*"
+    }
+  ]
+}

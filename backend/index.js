@@ -27,12 +27,19 @@ const serverDirectory = path.dirname(fileURLToPath(import.meta.url));
 const projectDirectory = path.resolve(serverDirectory, "..");
 const frontendDirectory = path.join(projectDirectory, "frontend");
 const databasePath = path.resolve(process.env.DATABASE_PATH || path.join(projectDirectory, "data", "asi.sqlite"));
-const uploadDirectory = path.join(path.dirname(databasePath), "gallery");
+const uploadDirectory = path.resolve(
+  process.env.UPLOAD_DIR || path.join(path.dirname(databasePath), "gallery")
+);
 const uploadStagingDirectory = path.join(uploadDirectory, ".staging");
 const port = Number(process.env.PORT || 3000);
 const sessionLifetimeMs = 8 * 60 * 60 * 1000;
 const isProduction = process.env.NODE_ENV === "production";
 const cookieSecure = process.env.COOKIE_SECURE ? process.env.COOKIE_SECURE === "true" : isProduction;
+const rawSameSite = (process.env.COOKIE_SAME_SITE || "Lax").trim();
+const cookieSameSite = ["Lax", "Strict", "None"].includes(rawSameSite) ? rawSameSite : "Lax";
+if (cookieSameSite === "None" && !cookieSecure) {
+  throw new Error("COOKIE_SAME_SITE=None requires COOKIE_SECURE=true.");
+}
 const configuredOrigins = (process.env.APP_ORIGINS || "")
     .split(",")
     .map((origin) => origin.trim())
@@ -48,6 +55,9 @@ const allowedOrigins = new Set([...(isProduction ? [] : developmentOrigins), ...
 if (isProduction && !configuredOrigins.length) {
   throw new Error("Set APP_ORIGINS to the deployed website origin in production.");
 }
+if (isProduction && (!process.env.SESSION_SECRET || process.env.SESSION_SECRET.length < 32)) {
+  throw new Error("Set a SESSION_SECRET of at least 32 characters in production.");
+}
 
 if (!process.env.ADMIN_USERNAME || !process.env.ADMIN_PASSWORD || process.env.ADMIN_PASSWORD.length < 12) {
   throw new Error("Set ADMIN_USERNAME and an ADMIN_PASSWORD of at least 12 characters in backend/.env.");
@@ -56,7 +66,11 @@ if (!/^[A-Za-z0-9._-]{3,32}$/.test(process.env.ADMIN_USERNAME)) {
   throw new Error("ADMIN_USERNAME must be 3–32 letters, numbers, dots, underscores, or hyphens.");
 }
 
+if (process.env.REQUIRE_EXISTING_DATABASE === "true" && !existsSync(databasePath)) {
+  throw new Error(`Expected existing SQLite database at ${databasePath}, but none was found.`);
+}
 mkdirSync(path.dirname(databasePath), { recursive: true });
+mkdirSync(uploadDirectory, { recursive: true });
 mkdirSync(uploadStagingDirectory, { recursive: true });
 const database = new Database(databasePath);
 database.pragma("journal_mode = WAL");
@@ -435,13 +449,13 @@ function setSessionCookie(response, token) {
   const secure = cookieSecure ? "; Secure" : "";
   response.set(
     "Set-Cookie",
-    `asi_session=${token}; HttpOnly; SameSite=Lax; Path=/; Max-Age=${sessionLifetimeMs / 1000}${secure}`
+    `asi_session=${token}; HttpOnly; SameSite=${cookieSameSite}; Path=/; Max-Age=${sessionLifetimeMs / 1000}${secure}`
   );
 }
 
 function clearSessionCookie(response) {
   const secure = cookieSecure ? "; Secure" : "";
-  response.set("Set-Cookie", `asi_session=; HttpOnly; SameSite=Lax; Path=/; Max-Age=0${secure}`);
+  response.set("Set-Cookie", `asi_session=; HttpOnly; SameSite=${cookieSameSite}; Path=/; Max-Age=0${secure}`);
 }
 
 function getCookie(request, name) {
@@ -799,7 +813,14 @@ function memberPayload(body) {
   return fields;
 }
 
-app.get("/api/health", (request, response) => response.json({ ok: true }));
+app.get("/api/health", (request, response) => {
+  try {
+    database.prepare("SELECT 1").get();
+    response.json({ ok: true, database: "ok" });
+  } catch {
+    response.status(503).json({ ok: false, database: "error" });
+  }
+});
 app.get("/api/footer-settings", (request, response) => {
   const settings = database
     .prepare(
@@ -1499,6 +1520,17 @@ app.use((error, request, response, next) => {
 const host = process.env.HOST || (isProduction ? "0.0.0.0" : "127.0.0.1");
 const PORT = Number(process.env.PORT || 3000);
 if (process.env.DISABLE_AUTO_LISTEN !== "true") {
-  app.listen(PORT, host, () => console.log(`Server running on http://${host}:${PORT}`));
+  const server = app.listen(PORT, host, () => console.log(`Server running on http://${host}:${PORT}`));
+  const shutdown = (signal) => {
+    console.log(`Received ${signal}, closing server...`);
+    server.close(() => {
+      try {
+        database.close();
+      } catch {}
+      process.exit(0);
+    });
+  };
+  process.on("SIGINT", () => shutdown("SIGINT"));
+  process.on("SIGTERM", () => shutdown("SIGTERM"));
 }
 export { app, database };
